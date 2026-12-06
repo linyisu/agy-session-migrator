@@ -1,3 +1,5 @@
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 # Antigravity Session Migrator
 
 A lightweight, zero-dependency interactive CLI tool to migrate chat and agent sessions from **Antigravity CLI** (`agy`) into **Antigravity Desktop** across Windows, macOS, and Linux.
