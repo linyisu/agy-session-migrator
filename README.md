@@ -34,6 +34,12 @@ Ensure **Antigravity Desktop** is launched and running, then run the migrator fr
 python migrate_agy_sessions.py
 ```
 
+Or run non-interactively to migrate all CLI sessions at once:
+
+```bash
+python migrate_agy_sessions.py --auto
+```
+
 ---
 
 ## Navigation & Controls
@@ -67,6 +73,8 @@ python3 migrate_agy_sessions.py --cli-dir /custom/path/antigravity-cli --app-dir
 | `--cli-dir` | Path to Antigravity CLI directory | `~/.gemini/antigravity-cli` |
 | `--app-dir` | Path to Antigravity Desktop directory | `~/.gemini/antigravity` |
 | `--config-dir` | Path to Antigravity config directory | `~/.gemini/config` |
+| `--auto` | Non-interactive mode: migrate all matching sessions automatically | `false` |
+| `--project` | Target project ID or name for `--auto` mode | `default-cli-project` |
 
 ---
 

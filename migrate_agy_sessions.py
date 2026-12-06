@@ -528,7 +528,7 @@ def discover_projects(config_dir):
         if not fname.endswith('.json'):
             continue
         # Skip special sentinel projects
-        if fname in ('default-cli-project.json', 'outside-of-project.json'):
+        if fname in ('outside-of-project.json',):
             continue
         fpath = os.path.join(projects_dir, fname)
         try:
@@ -1782,6 +1782,11 @@ def run_migration():
     parser.add_argument(
         '--app-dir', help="Custom path to ~/.gemini/antigravity")
     parser.add_argument('--config-dir', help="Custom path to ~/.gemini/config")
+    parser.add_argument(
+        '--auto', action='store_true',
+        help="Non-interactive mode: automatically migrate all sessions for the target project (defaults to default-cli-project)")
+    parser.add_argument(
+        '--project', help="Target project ID or name for --auto mode")
     args = parser.parse_args()
 
     default_cli, default_app, default_config = get_default_paths()
@@ -1809,6 +1814,9 @@ def run_migration():
 
     # Startup check 2: Antigravity Desktop must be running
     hub = detect_live_hub(app_dir)
+    if args.auto and not hub:
+        print("\033[1;31mError: Antigravity Desktop is not running. Please start it before using --auto.\033[0m")
+        sys.exit(1)
     while not hub:
         action = prompt_desktop_not_running()
         if action == 'QUIT':
@@ -1822,109 +1830,134 @@ def run_migration():
             f"\033[1;31mError: No Antigravity projects found in {config_dir}/projects/\033[0m")
         sys.exit(1)
 
-    # Initial cursor positions
-    current_project_idx = 1
-    norm_cwd = normalize_path(os.getcwd())
-    for idx, p in enumerate(projects):
-        if p['readablePath'] and normalize_path(p['readablePath']) == norm_cwd:
-            current_project_idx = idx + 1
-            break
-
     target_project = None
     selected_sessions = []
-    step = 1
-    project_status_msg = ""
 
-    while True:
-        if step == 1:
-            # Recalculate session counts for projects using CLI store
-            temp_sessions = discover_sessions(
-                cli_dir, app_dir, projects[0]['id'] if projects else '')
+    if args.auto:
+        if args.project:
             for p in projects:
-                p['session_count'] = sum(
-                    1 for s in temp_sessions if is_session_for_project(s, p))
-
-            try:
-                hide_cursor()
-                proj_res, current_project_idx = select_project_screen(
-                    projects, initial_idx=current_project_idx,
-                    status_message=project_status_msg)
-            finally:
-                show_cursor()
-
-            project_status_msg = ""
-
-            if proj_res in (None, 'QUIT'):
-                print("\nMigration cancelled.")
-                sys.exit(0)
-
-            target_project = proj_res
-
-            # Check the selected project for eligible sessions
-            updated_sessions = discover_sessions(
-                cli_dir, app_dir, target_project['id'])
-            matching_sessions = [
-                s for s in updated_sessions
-                if is_session_for_project(s, target_project)
-            ]
-            target_project['session_count'] = len(matching_sessions)
-
-            if len(matching_sessions) == 0:
-                project_status_msg = (
-                    f"[!] Project '{target_project['name']}' has no sessions to migrate."
-                )
-                step = 1
-                continue
-
-            step = 2
-            continue
-
-        elif step == 2:
-            sessions = discover_sessions(
-                cli_dir, app_dir, target_project['id'])
-            if not sessions:
-                clear_screen()
-                print(
-                    f"\n\033[1;33mNo sessions found to migrate in {cli_dir}.\033[0m")
-                print("\nPress any key to return to project selection...")
-                get_key()
-                step = 1
-                continue
-
-            try:
-                hide_cursor()
-                sess_res = select_sessions_screen(sessions, target_project)
-            finally:
-                show_cursor()
-
-            if sess_res == 'BACK':
-                step = 1
-                continue
-            if sess_res in (None, 'QUIT'):
-                print("\nMigration cancelled.")
-                sys.exit(0)
-            if not sess_res:
-                print("\nNo sessions selected. Migration cancelled.")
-                sys.exit(0)
-
-            # Double check Desktop is still running before executing migration
-            hub = detect_live_hub(app_dir)
-            while not hub:
-                action = prompt_desktop_not_running()
-                if action == 'QUIT':
-                    step = 1
+                if p['id'] == args.project or p['name'] == args.project:
+                    target_project = p
                     break
-                hub = detect_live_hub(app_dir)
-            if not hub:
+            if not target_project:
+                print(f"\033[1;31mError: Project '{args.project}' not found.\033[0m")
+                sys.exit(1)
+        else:
+            target_project = next(
+                (p for p in projects if p['id'] == 'default-cli-project'),
+                projects[0],
+            )
+
+        sessions = discover_sessions(cli_dir, app_dir, target_project['id'])
+        selected_sessions = [
+            s for s in sessions if is_session_for_project(s, target_project)
+        ]
+        if not selected_sessions:
+            print(f"No sessions to migrate for project '{target_project['name']}'.")
+            sys.exit(0)
+    else:
+        # Initial cursor positions
+        current_project_idx = 1
+        norm_cwd = normalize_path(os.getcwd())
+        for idx, p in enumerate(projects):
+            if p['readablePath'] and normalize_path(p['readablePath']) == norm_cwd:
+                current_project_idx = idx + 1
+                break
+
+        step = 1
+        project_status_msg = ""
+
+        while True:
+            if step == 1:
+                # Recalculate session counts for projects using CLI store
+                temp_sessions = discover_sessions(
+                    cli_dir, app_dir, projects[0]['id'] if projects else '')
+                for p in projects:
+                    p['session_count'] = sum(
+                        1 for s in temp_sessions if is_session_for_project(s, p))
+
+                try:
+                    hide_cursor()
+                    proj_res, current_project_idx = select_project_screen(
+                        projects, initial_idx=current_project_idx,
+                        status_message=project_status_msg)
+                finally:
+                    show_cursor()
+
+                project_status_msg = ""
+
+                if proj_res in (None, 'QUIT'):
+                    print("\nMigration cancelled.")
+                    sys.exit(0)
+
+                target_project = proj_res
+
+                # Check the selected project for eligible sessions
+                updated_sessions = discover_sessions(
+                    cli_dir, app_dir, target_project['id'])
+                matching_sessions = [
+                    s for s in updated_sessions
+                    if is_session_for_project(s, target_project)
+                ]
+                target_project['session_count'] = len(matching_sessions)
+
+                if len(matching_sessions) == 0:
+                    project_status_msg = (
+                        f"[!] Project '{target_project['name']}' has no sessions to migrate."
+                    )
+                    step = 1
+                    continue
+
+                step = 2
                 continue
 
-            selected_sessions = sess_res
-            break
+            elif step == 2:
+                sessions = discover_sessions(
+                    cli_dir, app_dir, target_project['id'])
+                if not sessions:
+                    clear_screen()
+                    print(
+                        f"\n\033[1;33mNo sessions found to migrate in {cli_dir}.\033[0m")
+                    print("\nPress any key to return to project selection...")
+                    get_key()
+                    step = 1
+                    continue
+
+                try:
+                    hide_cursor()
+                    sess_res = select_sessions_screen(sessions, target_project)
+                finally:
+                    show_cursor()
+
+                if sess_res == 'BACK':
+                    step = 1
+                    continue
+                if sess_res in (None, 'QUIT'):
+                    print("\nMigration cancelled.")
+                    sys.exit(0)
+                if not sess_res:
+                    print("\nNo sessions selected. Migration cancelled.")
+                    sys.exit(0)
+
+                # Double check Desktop is still running before executing migration
+                hub = detect_live_hub(app_dir)
+                while not hub:
+                    action = prompt_desktop_not_running()
+                    if action == 'QUIT':
+                        step = 1
+                        break
+                    hub = detect_live_hub(app_dir)
+                if not hub:
+                    continue
+
+                selected_sessions = sess_res
+                break
 
     # -----------------------------------------------------------------------
     # Step 3: Execute Migration
     # -----------------------------------------------------------------------
-    clear_screen()
+    if not args.auto:
+        clear_screen()
     print(
         f"\033[1;36m========================================================================")
     print(
