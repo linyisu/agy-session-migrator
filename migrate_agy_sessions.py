@@ -1038,7 +1038,22 @@ def migrate_single_session(cid, src_dir, dst_dir, target_project, hub=None, titl
 
     if os.path.exists(src_db):
         os.makedirs(os.path.dirname(dst_db), exist_ok=True)
-        shutil.copy2(src_db, dst_db)
+        for suffix in ('-wal', '-shm'):
+            stale = dst_db + suffix
+            if os.path.exists(stale):
+                try:
+                    os.remove(stale)
+                except OSError:
+                    pass
+        src_con = sqlite3.connect(f'file:{src_db}?mode=ro', uri=True)
+        try:
+            dst_con = sqlite3.connect(dst_db)
+            try:
+                src_con.backup(dst_con)
+            finally:
+                dst_con.close()
+        finally:
+            src_con.close()
 
     folder_uri = target_project.get('folderUri', '')
     now_ts = time.time()
@@ -1473,17 +1488,17 @@ def select_project_screen(
         print(f"{border}\033[0m")
         print("\n\033[1mStep 1: Select Target Project\033[0m")
         nav_hint = "Use [Up/Down] arrows to navigate, [Enter] to select, [Esc/q] to exit"
-        print(f"\033[90m{nav_hint}\033[0m\n")
+        print(f"\033[37m{nav_hint}\033[0m\n")
 
         # Row 0: Exit Button
         is_exit_cur = (cursor_idx == 0)
         exit_text = "  < Exit Application  "
         if is_exit_cur:
-            hint = "\033[90m(Press Enter or Esc to exit)\033[0m"
+            hint = "\033[37m(Press Enter or Esc to exit)\033[0m"
             print(f"\033[1;31;7m[ {exit_text} ]\033[0m   {hint}")
         else:
             print(f"\033[31m[ {exit_text} ]\033[0m")
-        print("\033[90m" + ("-" * w) + "\033[0m")
+        print("\033[37m" + ("-" * w) + "\033[0m")
 
         if cursor_idx >= 1:
             proj_idx = cursor_idx - 1
@@ -1504,7 +1519,7 @@ def select_project_screen(
             cnt_str = f"[{p.get('session_count', 0)} sessions]".rjust(15)
             path_str = f"({p['readablePath']})"
 
-            line = f"{ptr}\033[1m{p_name}\033[0m \033[33m{cnt_str}\033[0m \033[90m{path_str}\033[0m"
+            line = f"{ptr}\033[1m{p_name}\033[0m \033[33m{cnt_str}\033[0m \033[37m{path_str}\033[0m"
             plain_line = f"{ptr}{p_name} {cnt_str} {path_str}"
 
             if is_cur:
@@ -1514,9 +1529,9 @@ def select_project_screen(
 
         if total > page_size:
             print(
-                f"\n  \033[90m... Showing {scroll_offset+1}-{min(scroll_offset+page_size, total)} of {total} projects ...\033[0m")
+                f"\n  \033[37m... Showing {scroll_offset+1}-{min(scroll_offset+page_size, total)} of {total} projects ...\033[0m")
 
-        print("\033[90m" + ("-" * w) + "\033[0m")
+        print("\033[37m" + ("-" * w) + "\033[0m")
         if status_message:
             print(f"\033[1;33m  {status_message}\033[0m")
         else:
@@ -1588,27 +1603,27 @@ def select_sessions_screen(all_sessions, target_project, direction=TO_DESKTOP):
 
         proj_title = (
             f"\033[1;32m{target_project['name']}\033[0m "
-            f"\033[90m({target_project['id']})\033[0m"
+            f"\033[37m({target_project['id']})\033[0m"
         )
         count_note = f"{total_sessions} session{'s' if total_sessions != 1 else ''} available to migrate"
 
         print(f"\033[1;36m{border}")
         print(f"  Target Project: {proj_title}")
-        print(f"  Sessions:       \033[90m[{count_note}]\033[0m")
+        print(f"  Sessions:       \033[37m[{count_note}]\033[0m")
         print(f"\033[1;36m{border}")
         print("\n\033[1mStep 2: Select Sessions to Migrate\033[0m")
         print(
-            "\033[90m[Up/Down] Navigate | [Space/Enter] Toggle | [a] All | [Esc/b] Back | [q] Quit\033[0m\n")
+            "\033[37m[Up/Down] Navigate | [Space/Enter] Toggle | [a] All | [Esc/b] Back | [q] Quit\033[0m\n")
 
         # ----------------- Row 0: Back Button -----------------
         is_back_cur = (cursor_idx == BACK_IDX)
         back_text = "  < Back to Project Selection  "
         if is_back_cur:
-            hint = "\033[90m(Press Enter or Esc to change project)\033[0m"
+            hint = "\033[37m(Press Enter or Esc to change project)\033[0m"
             print(f"\033[1;33;7m[ {back_text} ]\033[0m   {hint}")
         else:
             print(f"\033[33m[ {back_text} ]\033[0m")
-        print("\033[90m" + ("-" * w) + "\033[0m")
+        print("\033[37m" + ("-" * w) + "\033[0m")
 
         # ----------------- Rows 1..N: Sessions -----------------
         if 1 <= cursor_idx <= total_sessions:
@@ -1644,27 +1659,27 @@ def select_sessions_screen(all_sessions, target_project, direction=TO_DESKTOP):
             # 2. Subagents Column (Fixed exact width 12 chars)
             if s['subagents']:
                 subs_text = f"(+{len(s['subagents'])} subs)".ljust(12)
-                subs_col = f"\033[90m{subs_text}\033[0m"
+                subs_col = f"\033[37m{subs_text}\033[0m"
             else:
                 subs_text = " " * 12
                 subs_col = subs_text
 
             # 3. Steps Column (Fixed exact width 12 chars)
             steps_text = f"{s['step_count']} steps".rjust(12)
-            steps_col = f"\033[90m{steps_text}\033[0m"
+            steps_col = f"\033[37m{steps_text}\033[0m"
 
             # 4. Separator Column (Fixed exact width 3 chars)
             sep_text = " | "
-            sep_col = f"\033[90m{sep_text}\033[0m"
+            sep_col = f"\033[37m{sep_text}\033[0m"
 
             # 5. Date Column (Fixed exact width 10 chars)
             date_text = s['date'][:10].ljust(10)
-            date_col = f"\033[90m{date_text}\033[0m"
+            date_col = f"\033[37m{date_text}\033[0m"
 
             # 6. Status Column (Fixed exact width 16 chars)
             if s['status'] == 'Migrated':
                 st_text = "[Migrated]".ljust(16)
-                status_col = f"\033[90m{st_text}\033[0m"
+                status_col = f"\033[37m{st_text}\033[0m"
             elif s['status'] == 'In Other Project':
                 st_text = "[Other Project]".ljust(16)
                 status_col = f"\033[33m{st_text}\033[0m"
@@ -1685,10 +1700,10 @@ def select_sessions_screen(all_sessions, target_project, direction=TO_DESKTOP):
 
         if total_sessions > page_size:
             print(
-                f"     \033[90m... Showing {scroll_offset+1}-{min(scroll_offset+page_size, total_sessions)} of {total_sessions} sessions ...\033[0m")
+                f"     \033[37m... Showing {scroll_offset+1}-{min(scroll_offset+page_size, total_sessions)} of {total_sessions} sessions ...\033[0m")
         else:
             print()
-        print("\033[90m" + ("-" * w) + "\033[0m")
+        print("\033[37m" + ("-" * w) + "\033[0m")
 
         # ----------------- Status Alert Message (if any) -----------------
         if status_message:
@@ -1703,10 +1718,10 @@ def select_sessions_screen(all_sessions, target_project, direction=TO_DESKTOP):
         btn_text = f"  >>> [ Confirm & Migrate ({btn_count} selected) ] <<<  "
         if is_confirm_cur:
             print(
-                f"\033[1;32;7m{btn_text}\033[0m   \033[90m(Press Enter to execute)\033[0m")
+                f"\033[1;32;7m{btn_text}\033[0m   \033[37m(Press Enter to execute)\033[0m")
         else:
             print(
-                f"\033[1;32m{btn_text}\033[0m   \033[90m(or press 'c' anytime to confirm)\033[0m")
+                f"\033[1;32m{btn_text}\033[0m   \033[37m(or press 'c' anytime to confirm)\033[0m")
 
         sys.stdout.flush()
         k = get_key()
@@ -1809,7 +1824,7 @@ def run_migration():
         for p in problems:
             print(f"  \033[1;31m*\033[0m {p}")
         print(
-            f"\n\033[90mPlease ensure both environments are set up before running this migrator.\033[0m\n")
+            f"\n\033[37mPlease ensure both environments are set up before running this migrator.\033[0m\n")
         sys.exit(1)
 
     # Startup check 2: Antigravity Desktop must be running
@@ -1970,7 +1985,7 @@ def run_migration():
         print(
             f"\033[1;32m[OK] Antigravity Desktop Live Language Server detected (Port {hub['httpPort']}, PID {hub['pid']})\033[0m")
         print(
-            f"\033[90m     Sessions will be injected live into the desktop sidebar immediately.\033[0m\n")
+            f"\033[37m     Sessions will be injected live into the desktop sidebar immediately.\033[0m\n")
 
     prune_ghost_sessions(cli_dir, app_dir, target_project)
 
@@ -2014,7 +2029,7 @@ def run_migration():
         d_cid = s.get('desktop_cid') or map_cid(s['conversation_id'])
         print(f" - {s['title']}: conversation://{d_cid}")
     print(
-        f"\n\033[90mAll original files in Antigravity CLI ({cli_dir}) remain 100% intact.\033[0m\n")
+        f"\n\033[37mAll original files in Antigravity CLI ({cli_dir}) remain 100% intact.\033[0m\n")
 
 
 if __name__ == '__main__':
