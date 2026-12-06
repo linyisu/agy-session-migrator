@@ -1827,17 +1827,8 @@ def run_migration():
             f"\n\033[37mPlease ensure both environments are set up before running this migrator.\033[0m\n")
         sys.exit(1)
 
-    # Startup check 2: Antigravity Desktop must be running
+    # Startup check 2: Detect Antigravity Desktop if running (optional; offline sync works when closed)
     hub = detect_live_hub(app_dir)
-    if args.auto and not hub:
-        print("\033[1;31mError: Antigravity Desktop is not running. Please start it before using --auto.\033[0m")
-        sys.exit(1)
-    while not hub:
-        action = prompt_desktop_not_running()
-        if action == 'QUIT':
-            print("\nMigration cancelled.")
-            sys.exit(0)
-        hub = detect_live_hub(app_dir)
 
     projects = discover_projects(config_dir)
     if not projects:
@@ -1954,17 +1945,6 @@ def run_migration():
                     print("\nNo sessions selected. Migration cancelled.")
                     sys.exit(0)
 
-                # Double check Desktop is still running before executing migration
-                hub = detect_live_hub(app_dir)
-                while not hub:
-                    action = prompt_desktop_not_running()
-                    if action == 'QUIT':
-                        step = 1
-                        break
-                    hub = detect_live_hub(app_dir)
-                if not hub:
-                    continue
-
                 selected_sessions = sess_res
                 break
 
@@ -1986,6 +1966,11 @@ def run_migration():
             f"\033[1;32m[OK] Antigravity Desktop Live Language Server detected (Port {hub['httpPort']}, PID {hub['pid']})\033[0m")
         print(
             f"\033[37m     Sessions will be injected live into the desktop sidebar immediately.\033[0m\n")
+    else:
+        print(
+            f"\033[1;33m[INFO] Antigravity Desktop is not running; syncing directly to disk (offline mode).\033[0m")
+        print(
+            f"\033[37m       Migrated sessions will appear the next time you open Antigravity Desktop.\033[0m\n")
 
     prune_ghost_sessions(cli_dir, app_dir, target_project)
 

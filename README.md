@@ -23,7 +23,7 @@ A lightweight, zero-dependency interactive CLI tool to migrate chat and agent se
 
 - **Python**: 3.8 or higher.
 - **Antigravity CLI** (`agy`): Installed and authenticated.
-- **Antigravity Desktop**: Installed and running during migration.
+- **Antigravity Desktop**: Optional (live sidebar injection when running, or offline disk sync when closed).
 - **Zero Third-Party Dependencies**: Uses Python standard library only.
 
 ---
